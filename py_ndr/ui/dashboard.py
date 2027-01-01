@@ -34,27 +34,34 @@ def generate_traffic_table(events):
         elif "ALERT" in proto: color = "bold red"
         
         ts = time.strftime('%H:%M:%S', time.localtime(e.get('timestamp', 0)))
-        table.add_row(ts, proto, e.get('src', 'N/A'), str(e.get('info', '')), style=color)
+        table.add_row(ts, proto, e.get('src', 'N/A'), Text(str(e.get('info', ''))), style=color)
         
     return Panel(table, title="[bold green]Live L7 Traffic Feed[/]", border_style="green")
 
 def generate_alert_panel(alerts):
-    content = ""
+    content = Text()
     for a in alerts[-10:]:
         ts = time.strftime('%H:%M:%S', time.localtime(a.get('timestamp', 0)))
         title_color = "bold magenta" if "AI" in a.get('type') else "bold red"
-        content += f"[{ts}] [{title_color}]{a.get('type')}[/]: [bold white]{a.get('src')}[/]\n{a.get('info')}\n---\n"
+        content.append(f"{ts} ")
+        content.append(a["type"], style=title_color)
+        content.append(f" {a.get('src')}\n{a.get('info')}\n---\n")
     return Panel(content, title="[bold red]Heuristic & AI Security Alerts[/]", border_style="red")
 
 def tail_file(filename):
     while not os.path.exists(filename): time.sleep(1)
-    with open(filename, "r") as file:
+    with open(filename, "r", encoding="utf-8") as file:
         file.seek(0, os.SEEK_END)
         events, alerts = [], []
         while True:
+            position = file.tell()
             line = file.readline()
             if not line:
                 yield events, alerts
+                time.sleep(0.1)
+                continue
+            if not line.endswith("\n"):
+                file.seek(position)
                 time.sleep(0.1)
                 continue
             try:
@@ -64,10 +71,11 @@ def tail_file(filename):
                 if len(events) > 50: events.pop(0)
                 if len(alerts) > 20: alerts.pop(0)
                 yield events, alerts
-            except: continue
+            except json.JSONDecodeError:
+                continue
 
 def main():
-    if not os.path.exists("logs"): os.makedirs("logs")
+    os.makedirs("logs", exist_ok=True)
     layout = make_layout()
     layout["header"].update(Panel(Text("ENTERPRISE NDR DASHBOARD", justify="center", style="bold white"), style="on blue"))
 

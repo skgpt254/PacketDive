@@ -3,8 +3,8 @@ import time
 import threading
 import queue
 import os
-import sys
 import argparse
+from scapy.error import Scapy_Exception
 
 import config
 from core.capture import PacketCapture
@@ -36,6 +36,7 @@ def run_live():
                 continue
     except KeyboardInterrupt:
         print("\n[*] Stopping engine. Please wait...")
+    finally:
         stop_event.set()
         sniffer_thread.join(timeout=2)
         writer.close()
@@ -44,14 +45,24 @@ def run_live():
 def run_offline(pcap_file):
     analyzer = PacketEngine(config.PORT_SCAN_THRESHOLD, config.SCAN_WINDOW, config.ML_CONTAMINATION, config.ML_BATCH_TIME)
     parser = PcapParser(pcap_file, analyzer)
-    parser.run()
+    count = parser.run()
+    analyzer.finish()
+    print(f"[*] PCAP Analysis complete. Total packets: {count}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="PacketDive network traffic analysis")
+    parser.add_argument("-r", "--read", help="Read an offline PCAP instead of capturing traffic")
+    args = parser.parse_args()
+    try:
+        os.makedirs("logs", exist_ok=True)
+        if args.read is not None:
+            run_offline(args.read)
+        else:
+            run_live()
+    except (OSError, Scapy_Exception) as exc:
+        parser.exit(1, f"PacketDive: {exc}\n")
+
 
 if __name__ == "__main__":
-    if not os.path.exists("logs"): os.makedirs("logs")
-    
-    parser = argparse.ArgumentParser(description="Advanced Python NDR Engine")
-    parser.add_argument("-r", "--read", help="Read offline PCAP file instead of live capture")
-    args = parser.parse_args()
-
-    if args.read: run_offline(args.read)
-    else: run_live()
+    main()

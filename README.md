@@ -1,7 +1,7 @@
 # Packet Dive
 **Advanced Python-Based Network Detection & Response (NDR) Engine**
 
-[![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![Scapy](https://img.shields.io/badge/Scapy-Packet%20Crafting-orange.svg)](https://scapy.net/)
 [![Scikit-Learn](https://img.shields.io/badge/scikit--learn-Machine%20Learning-yellow.svg)](https://scikit-learn.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
@@ -15,7 +15,7 @@
 ## Core Features
 
 * **Live & Offline Modes:** Sniff traffic directly from your NIC or ingest massive offline `.pcap` files using memory-efficient generators.
-* **AI Anomaly Detection:** Utilizes Scikit-Learn's `IsolationForest` to dynamically cluster network behavior and identify statistically anomalous traffic spikes (e.g., data exfiltration) without requiring pre-labeled data.
+* **AI Anomaly Detection:** Utilizes Scikit-Learn's `IsolationForest` to flag unusual packet counts and byte totals per source IP without requiring pre-labeled data.
 * **Heuristic Threat Hunting:** Detects aggressive reconnaissance techniques like rapid multi-port scanning using sliding time-windows.
 * **Layer 7 DPI:** Extracts metadata from unencrypted HTTP, decodes DNS queries, and parses Server Name Indications (SNI) from TLS/HTTPS Client Hello handshakes.
 * **Decoupled TUI Dashboard:** A stunning, asynchronous split-screen Terminal User Interface built with `rich`, separating the heavy packet-processing engine from the visualization layer.
@@ -24,7 +24,7 @@
 
 ## Architecture & Logic
 
-Packet Dive is built on a **Producer-Consumer architecture** to prevent dropped packets and memory exhaustion during high-throughput analysis.
+Packet Dive is built on a **Producer-Consumer architecture** with a bounded queue between capture and analysis.
 ```mermaid
 graph TD
     classDef producer fill:#1e40af,stroke:#93c5fd,stroke-width:2px,color:#fff
@@ -73,78 +73,71 @@ Runs on a dedicated daemon thread. It uses kernel-level BPF (Berkeley Packet Fil
 ### 2. The Analysis Engine (Consumer)
 Pulls packets from the queue and distributes them across three primary modules:
 * **L7 Analyzer:** Parses application-layer payloads.
-* **Anomaly Analyzer:** Maintains a stateful, sliding time-window of connection attempts per IP to detect port scanning.
+* **Anomaly Analyzer:** Maintains a stateful, sliding time-window of destination ports per source IP to detect port scanning.
 * **ML Analyzer:** Extracts feature vectors (packet count, total bytes) per IP. Every `N` seconds, it feeds these vectors into an Isolation Forest algorithm.
 
 ### 3. The Isolation Forest Logic
 
-Instead of defining what "bad" traffic looks like, the ML model randomly partitions the traffic data. Because anomalies (like a sudden 5GB data transfer) are rare and statistically distant from normal web browsing, they require fewer algorithmic "splits" to isolate. If an IP yields an anomaly score of `-1`, the system fires a high-priority alert.
+Instead of defining what "bad" traffic looks like, the ML model randomly partitions the traffic data. Because anomalies (like a sudden 5GB data transfer) are rare and statistically distant from normal web browsing, they require fewer algorithmic "splits" to isolate. The detector flags outliers in batches with at least five source IPs. Review alerts in context.
 
 ---
 
 ## Installation & Setup
 
-**1. Clone the repository:**
-```bash
+Use Python 3.11 or 3.12. Run these commands from a terminal.
+
+```sh
 git clone https://github.com/skgpt254/PacketDive.git
 cd PacketDive
-
+python -m venv .venv
 ```
 
-**2. Install dependencies:**
-It is recommended to use a virtual environment.
+Activate the environment with `source .venv/bin/activate` on Linux or macOS,
+or `.\.venv\Scripts\Activate.ps1` in Windows PowerShell. Then install dependencies.
 
-```bash
-pip install scapy scikit-learn pandas rich
-
+```sh
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
 ```
 
-**3. Configure your interface:**
-Open `config.py` and ensure the settings match your environment.
+## Offline demo
 
-```python
-INTERFACE = None  # Set to "eth0", "wlan0", or "Ethernet" if auto-detect fails
-BPF_FILTER = "ip" 
-ML_CONTAMINATION = 0.01 # Tuning for AI sensitivity
+From the repository root, generate a single synthetic DNS query and analyze it.
+This works without live capture or elevated privileges. The generator creates
+`sample.pcap` once and refuses to overwrite an existing file.
 
+```sh
+python examples/make_sample.py
+python py_ndr/main.py --read sample.pcap
 ```
 
----
+Expect `Total packets: 1` and a DNS event for `example.org` in
+`logs/live_events.jsonl`. The log is appended to on subsequent runs.
+Use `--read` with your own authorized capture to analyze it offline.
+Scan detection uses packet timestamps, so replay speed does not change the window.
 
-## Usage (Execution Flow)
+## Live capture and dashboard
 
-Packet Dive requires **two separate terminal instances** to run effectively—one for the backend engine and one for the frontend dashboard.
+Capture only traffic you have permission to inspect. Live capture requires
+packet capture permissions and a compatible capture driver (Npcap on Windows).
+Set the interface and filter in `py_ndr/config.py` if the defaults are unsuitable.
+From the repository root, start the engine with the required privileges.
 
-### Terminal 1: Start the Backend Engine
-
-*Note: Packet sniffing requires elevated privileges.*
-
-```bash
-# Linux/macOS
-sudo python3 main.py
-
-# Windows (Run Command Prompt as Administrator)
+```sh
+cd py_ndr
 python main.py
-
 ```
 
-*(Optional) To run an offline PCAP analysis instead of live capture:*
+In a second terminal, activate the same environment and run the dashboard
+from the same directory. It displays new events as they arrive.
 
-```bash
-sudo python3 main.py --read path/to/your/capture.pcap
-
-```
-
-### Terminal 2: Start the Dashboard
-
-Once the engine is running and writing logs, launch the TUI in a standard (non-admin) terminal:
-
-```bash
+```sh
+cd py_ndr
 python -m ui.dashboard
-
 ```
 
----
+Both commands use the same relative log path.
+Stop with Ctrl+C. Keep the captures and logs private.
 
 ## Troubleshooting & Common Errors
 
@@ -153,7 +146,7 @@ python -m ui.dashboard
 | **`PermissionError: Operation not permitted`** | The script lacks socket-binding privileges. | Run `main.py` with `sudo` (Linux/Mac) or as an Administrator (Windows). |
 | **Spam of `Unknown cipher suite` Warnings** | Scapy is complaining about modern TLS 1.3 GREASE ciphers sent by your browser. | Packet Dive silences this internally via `logging.getLogger("scapy.runtime").setLevel(logging.ERROR)` in `main.py`. Ensure this line remains at the top of the file. |
 | **No Packets Showing in Dashboard** | Scapy selected the wrong default network interface. | Edit `config.py` and manually set `INTERFACE` to your active adapter (e.g., `INTERFACE = "wlan0"`). |
-| **"AI Alert" Fatigue (Too many red alerts)** | The Isolation Forest model is too sensitive or analyzing local heavy-hitters (like media servers). | Open `config.py` and lower `ML_CONTAMINATION` to `0.005`. Open `core/ml_analyzer.py` and whitelist your local IPs or increase the minimum packet threshold. |
+| **"AI Alert" Fatigue (Too many red alerts)** | The Isolation Forest model is too sensitive or analyzing local heavy-hitters (like media servers). | Open `py_ndr/config.py` and lower `ML_CONTAMINATION` to `0.005`. Open `core/ml_analyzer.py` and whitelist your local IPs or increase the minimum packet threshold. |
 | **`ModuleNotFoundError` on Dashboard** | You are running the script from inside the `ui` folder. | Always execute `python -m ui.dashboard` from the root `PacketDive` directory. |
 
 ---
@@ -162,27 +155,31 @@ python -m ui.dashboard
 
 ```text
 PacketDive/
-├── core/                   # Core mechanics and packet processing
-│   ├── __init__.py
-│   ├── capture.py          # Multithreaded Scapy sniffer
-│   ├── analysis.py         # L7 & Heuristic orchestrator
-│   ├── storage.py          # PCAP writer
-│   ├── pcap_parser.py      # Offline generator-based PCAP reader
-│   └── ml_analyzer.py      # Scikit-Learn Isolation Forest implementation
-├── ui/                     # Visualization layer
-│   ├── __init__.py
-│   └── dashboard.py        # Rich-based Terminal User Interface
-├── logs/                   # Auto-generated JSONL logs and PCAP dumps
-├── config.py               # Global tunable parameters
-└── main.py                 # Application entry point and CLI args
-
+├── requirements.txt
+├── examples/
+├── tests/
+└── py_ndr/
+    ├── core/                   # Core mechanics and packet processing
+    │   ├── __init__.py
+    │   ├── capture.py          # Multithreaded Scapy sniffer
+    │   ├── analysis.py         # L7 & Heuristic orchestrator
+    │   ├── storage.py          # PCAP writer
+    │   ├── pcap_parser.py      # Offline generator-based PCAP reader
+    │   └── ml_analyzer.py      # Scikit-Learn Isolation Forest implementation
+    ├── ui/                     # Visualization layer
+    │   ├── __init__.py
+    │   └── dashboard.py        # Rich-based Terminal User Interface
+    ├── logs/                   # Auto-generated JSONL logs and PCAP dumps
+    ├── config.py               # Global tunable parameters
+    └── main.py                 # Application entry point and CLI args
+    
 ```
 
 ---
 
 ## Contributing
 
-Contributions are welcome! If you want to add new Machine Learning models (like K-Means clustering), new protocol decoders (like SMB or FTP), or UI enhancements, feel free to open a Pull Request.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, tests and pull requests.
 
 ## License
 
