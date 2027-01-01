@@ -59,10 +59,13 @@ def generate_alert_panel(alerts):
 
 
 def tail_file(filename):
+    waiting_for_new_file = not os.path.exists(filename)
     while not os.path.exists(filename):
-        time.sleep(1)
+        yield [], []
+        time.sleep(0.1)
     with open(filename, "r", encoding="utf-8") as file:
-        file.seek(0, os.SEEK_END)
+        if not waiting_for_new_file:
+            file.seek(0, os.SEEK_END)
         events, alerts = [], []
         while True:
             position = file.tell()
@@ -77,6 +80,8 @@ def tail_file(filename):
                 continue
             try:
                 data = json.loads(line)
+                if not isinstance(data, dict):
+                    continue
                 events.append(data)
                 if data.get("priority") in {"HIGH", "REVIEW"}:
                     alerts.append(data)
