@@ -12,6 +12,19 @@ they're visible. You can watch new events in a terminal dashboard.
 [Compare connections with a baseline](#compare-connections-with-a-baseline)
 to see when a host tries a new destination or port.
 
+## Platforms
+
+The offline test suite and installed-command check run on Windows, Ubuntu
+Linux and macOS with Python 3.11 and 3.12. Start with the offline demo to
+check your installation. It uses a generated capture and needs no capture
+privileges. Other Linux distributions and Unix systems such as FreeBSD
+are outside the automated test matrix.
+
+Live capture also depends on the host. Windows uses Npcap. On Linux the
+capture user needs permission to open the interface, and on macOS it needs
+access to the BPF devices. The CI tests use saved packets. They do not
+validate a physical adapter, VPN or driver.
+
 ## Setup
 
 ### Install the command
@@ -155,8 +168,11 @@ folder as the main program so both use the same log file.
 
 ## What triggers an alert?
 
-- **Port scan.** By default, PacketDive flags a source IP that sends TCP
-  packets to 15 different destination ports within 10 seconds.
+- **Port scan.** By default, PacketDive flags an IPv4 or IPv6 source that starts TCP
+  connections to 15 different ports on one destination within 10 seconds.
+  Replies and repeated SYNs to the same port do not add to the count. After
+  an alert, the same pair has a 10-second cooldown. The rule tracks the
+  4,096 most recently active source and destination pairs.
 - **Unusual traffic.** Every 30 seconds of packet time, an Isolation Forest
   compares packet counts and byte totals across source IPs. It needs at
   least five sources. A large transfer can stand out even during normal use.

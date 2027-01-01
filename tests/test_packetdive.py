@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from scapy.all import IP, TCP, Ether, wrpcap
+from scapy.all import IP, IPv6, TCP, Ether, wrpcap
 from scapy.layers.tls.all import TLS, TLSClientHello
 from scapy.layers.tls.extensions import ServerName, TLS_Ext_ServerName
 
@@ -72,6 +72,26 @@ class AnalyzerTests(unittest.TestCase):
         packet.time = 21
         analyzer.process_packet(packet)
         self.assertEqual(log.call_args.args[0], "SCAN_ALERT")
+
+    def test_replies_and_separate_destinations_do_not_count_as_scans(self):
+        log = Mock()
+        analyzer = AnomalyAnalyzer(port_threshold=2, logger=log)
+        for port in (50000, 50001, 50002):
+            analyzer.process_packet(IP() / TCP(sport=443, dport=port, flags="SA"))
+            analyzer.process_packet(IP() / TCP(sport=443, dport=port, flags="PA"))
+        for dst, port in [("192.0.2.1", 443), ("192.0.2.2", 80)]:
+            analyzer.process_packet(IP(dst=dst) / TCP(dport=port, flags="S"))
+        log.assert_not_called()
+
+    def test_ipv6_scan_ignores_retries_and_has_a_cooldown(self):
+        log = Mock()
+        analyzer = AnomalyAnalyzer(port_threshold=2, logger=log)
+        for port in (0, 0, 65535, 80, 443):
+            pkt = IPv6(src="2001:db8::1", dst="2001:db8::2") / TCP(dport=port, flags="S")
+            pkt.time = 10
+            analyzer.process_packet(pkt)
+        log.assert_called_once()
+        self.assertEqual(log.call_args.args[1:3], ("2001:db8::1", "2001:db8::2"))
 
     @patch("py_ndr.core.analysis.log_event")
     def test_tls_server_name(self, log):

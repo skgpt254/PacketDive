@@ -1,8 +1,9 @@
 import time
 import json
 import os
-from collections import defaultdict, deque
+from collections import OrderedDict, deque
 from scapy.layers.inet import IP, TCP
+from scapy.layers.inet6 import IPv6
 from scapy.layers.dns import DNS, DNSQR
 from scapy.layers.http import HTTPRequest
 from scapy.layers.tls.all import TLS, TLSClientHello
@@ -58,26 +59,38 @@ class AnomalyAnalyzer:
         self.log = logger or log_event
         self.window = window
         self.port_threshold = port_threshold
-        self.activity = defaultdict(deque)
+        self.activity = OrderedDict()
 
     def process_packet(self, pkt):
-        if IP not in pkt or TCP not in pkt:
+        network = pkt.getlayer(IP) or pkt.getlayer(IPv6)
+        if network is None or TCP not in network:
             return
-        src, dport, now = pkt[IP].src, pkt[TCP].dport, float(pkt.time)
-
-        dq = self.activity[src]
-        # Some captures contain packets out of time order.
-        if dq and now < dq[-1][1]:
-            dq.clear()
-        dq.append((dport, now))
-
-        while dq and now - dq[0][1] > self.window:
-            dq.popleft()
-
-        unique_ports = {p for p, _ in dq}
-        if len(unique_ports) >= self.port_threshold:
-            self.log("SCAN_ALERT", src, "Multiple", f"Possible scan: {len(unique_ports)} ports", priority="HIGH")
-            dq.clear()
+        tcp = network[TCP]
+        # Count the first SYN in a handshake. Skip replies, resets and data.
+        if int(tcp.flags) & 0x17 != 0x02:
+            return
+        pair = (network.src, network.dst)
+        now = float(pkt.time)
+        if pair not in self.activity:
+            if len(self.activity) >= 4096:
+                self.activity.popitem(last=False)
+            self.activity[pair] = (deque(), None)
+        self.activity.move_to_end(pair)
+        attempts, last_alert = self.activity[pair]
+        if last_alert is not None and 0 <= now - last_alert <= self.window:
+            return
+        if attempts and now < attempts[-1][1]:
+            attempts.clear()
+        while attempts and now - attempts[0][1] > self.window:
+            attempts.popleft()
+        if any(port == tcp.dport for port, _ in attempts):
+            return
+        attempts.append((tcp.dport, now))
+        if len(attempts) >= self.port_threshold:
+            self.log("SCAN_ALERT", *pair, f"Connection attempts to {len(attempts)} distinct TCP ports",
+                     priority="HIGH")
+            attempts.clear()
+            self.activity[pair] = (attempts, now)
 
 
 class PacketEngine:
