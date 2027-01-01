@@ -80,10 +80,13 @@ class AnomalyAnalyzer:
 
 class PacketEngine:
     def __init__(self, scan_threshold=15, window=10, ml_contamination=0.05, ml_batch=30):
+        self.ml_detector = MLAnomalyDetector(
+            contamination=ml_contamination, batch_time=ml_batch, logger_func=log_event,
+        )
         self.analyzers = [
             L7Analyzer(),
             AnomalyAnalyzer(port_threshold=scan_threshold, window=window),
-            MLAnomalyDetector(contamination=ml_contamination, batch_time=ml_batch, logger_func=log_event)
+            self.ml_detector,
         ]
 
     def handle_packet(self, pkt):
@@ -92,4 +95,4 @@ class PacketEngine:
 
     def finish(self):
         """Check the last batch of packets."""
-        self.analyzers[-1].finish()
+        self.ml_detector.finish()
