@@ -9,3 +9,4 @@ logs/
 *.jsonl
 .coverage
 .pytest_cache/
+*.baseline.json

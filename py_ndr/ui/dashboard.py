@@ -34,6 +34,8 @@ def generate_traffic_table(events):
             color = "green"
         elif proto == "HTTP":
             color = "yellow"
+        elif e.get("priority") == "REVIEW":
+            color = "yellow"
         elif "ALERT" in proto:
             color = "bold red"
 
@@ -47,7 +49,9 @@ def generate_alert_panel(alerts):
     content = Text()
     for a in alerts[-10:]:
         ts = time.strftime('%H:%M:%S', time.localtime(a.get('timestamp', 0)))
-        title_color = "bold magenta" if "AI" in a.get('type') else "bold red"
+        title_color = "bold magenta" if "AI" in a.get("type") else "bold red"
+        if a.get("priority") == "REVIEW":
+            title_color = "yellow"
         content.append(f"{ts} ")
         content.append(a["type"], style=title_color)
         content.append(f" {a.get('src')}\n{a.get('info')}\n---\n")
@@ -74,7 +78,7 @@ def tail_file(filename):
             try:
                 data = json.loads(line)
                 events.append(data)
-                if data.get('priority') == "HIGH":
+                if data.get("priority") in {"HIGH", "REVIEW"}:
                     alerts.append(data)
                 if len(events) > 50:
                     events.pop(0)

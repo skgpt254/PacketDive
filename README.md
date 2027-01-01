@@ -90,9 +90,11 @@ flowchart TD
     G --> H[Read DNS, HTTP and TLS details]
     G --> I[Check for port scans]
     G --> J[Look for unusual traffic]
+    G --> M[Check the optional connection baseline]
     H --> K[Event log]
     I --> K
     J --> K
+    M --> K
     K --> L[Terminal dashboard]
 ```
 
@@ -110,6 +112,42 @@ folder as the main program so both use the same log file.
 Adjust the thresholds in `py_ndr/config.py`. For fewer traffic alerts, lower
 `ML_CONTAMINATION` from its default of `0.05`.
 
+## Compare connections with a baseline
+
+A host can reach a new service without sending much traffic. PacketDive can
+flag that change by comparing TCP connection attempts with a trusted capture.
+
+Try it from the project folder. The demo creates two small files with
+made-up addresses. Run it in a fresh folder if those files already exist.
+
+```sh
+python examples/baseline_demo.py
+python py_ndr/main.py --read usual.pcap --learn-baseline usual.baseline.json
+python py_ndr/main.py --read later.pcap --baseline usual.baseline.json
+```
+
+Expect `Connection changes: 1`. The log explains why:
+
+```text
+192.0.2.30:8443 | new destination and new port for 192.0.2.10
+```
+
+The first capture shows that host connecting to `192.0.2.20:443`. The second
+includes two attempts to reach the new service. PacketDive reports the
+change once and leaves the baseline alone. A new service is worth checking,
+especially if you don't recognize it.
+
+For live capture, run `python main.py --baseline ../usual.baseline.json`
+from `py_ndr`. The dashboard shows these alerts in yellow.
+
+- Train on a representative capture from the same network. Only IPv4 TCP
+  connection attempts from sources in the baseline are checked. An attempt
+  can fail or be retried. The check does not inspect payloads.
+- The baseline stores source IPs, destination IPs and ports. Keep it private.
+  Training refuses to overwrite an existing file. Use a new name to retrain.
+- A baseline holds up to 100,000 distinct connections. Each run remembers
+  the last 4,096 changed connections to cut down on repeated alerts.
+
 ## Folder structure
 
 ```text
@@ -117,12 +155,14 @@ PacketDive/
 ├── .github/workflows/
 │   └── tests.yml          # Runs the tests on GitHub
 ├── examples/
+│   ├── baseline_demo.py  # Creates two captures for comparison
 │   └── make_sample.py     # Creates the sample capture
 ├── py_ndr/
 │   ├── main.py            # Starts live capture or reads a file
 │   ├── config.py          # Interface, filters and alert settings
 │   ├── core/
 │   │   ├── __init__.py
+│   │   ├── baseline.py    # Compares TCP connections
 │   │   ├── capture.py     # Reads live packets
 │   │   ├── pcap_parser.py # Reads saved packets
 │   │   ├── analysis.py    # Reads protocol details and checks for scans
@@ -132,6 +172,7 @@ PacketDive/
 │       ├── __init__.py
 │       └── dashboard.py   # Shows events and alerts
 ├── tests/
+│   ├── test_baseline.py
 │   └── test_packetdive.py
 ├── .gitignore
 ├── CONTRIBUTING.md
