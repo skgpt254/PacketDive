@@ -1,5 +1,10 @@
 # PacketDive
 
+[![Python 3.11 and 3.12](https://img.shields.io/badge/Python-3.11%20%7C%203.12-blue)](https://www.python.org/downloads/)
+[![Scapy](https://img.shields.io/badge/Scapy-packets-blue)](https://scapy.net/)
+[![scikit-learn](https://img.shields.io/badge/scikit--learn-Isolation%20Forest-orange)](https://scikit-learn.org/)
+[![MIT license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
 PacketDive reads network traffic from a capture file or a live interface.
 It logs DNS queries, HTTP requests and server names from TLS handshakes when
 they're visible. You can watch new events in a terminal dashboard.
@@ -68,6 +73,32 @@ If the dashboard stays empty, check that both terminals are in `py_ndr`.
 If the wrong interface is active, set `INTERFACE` in `py_ndr/config.py` to
 the name of your adapter. Keep captures and logs private.
 
+## How PacketDive works
+
+For live traffic, a background thread puts packets in a queue. The main
+program reads them one at a time and saves a copy to a capture file.
+In offline mode, it reads packets directly from the file you choose.
+
+```mermaid
+flowchart TD
+    A[Network interface] --> B[Live capture]
+    B --> C[Packet queue]
+    C --> D[Main program]
+    D --> E[Save live packets to a PCAP file]
+    D --> G[Analyze packets]
+    F[Existing PCAP file] --> G
+    G --> H[Read DNS, HTTP and TLS details]
+    G --> I[Check for port scans]
+    G --> J[Look for unusual traffic]
+    H --> K[Event log]
+    I --> K
+    J --> K
+    K --> L[Terminal dashboard]
+```
+
+The dashboard reads new entries from the event log. Start it in the same
+folder as the main program so both use the same log file.
+
 ## What triggers an alert?
 
 - **Port scan.** By default, PacketDive flags a source IP that sends TCP
@@ -78,6 +109,39 @@ the name of your adapter. Keep captures and logs private.
 
 Adjust the thresholds in `py_ndr/config.py`. For fewer traffic alerts, lower
 `ML_CONTAMINATION` from its default of `0.05`.
+
+## Folder structure
+
+```text
+PacketDive/
+├── .github/workflows/
+│   └── tests.yml          # Runs the tests on GitHub
+├── examples/
+│   └── make_sample.py     # Creates the sample capture
+├── py_ndr/
+│   ├── main.py            # Starts live capture or reads a file
+│   ├── config.py          # Interface, filters and alert settings
+│   ├── core/
+│   │   ├── __init__.py
+│   │   ├── capture.py     # Reads live packets
+│   │   ├── pcap_parser.py # Reads saved packets
+│   │   ├── analysis.py    # Reads protocol details and checks for scans
+│   │   ├── ml_analyzer.py # Spots unusual traffic
+│   │   └── storage.py     # Saves live packets
+│   └── ui/
+│       ├── __init__.py
+│       └── dashboard.py   # Shows events and alerts
+├── tests/
+│   └── test_packetdive.py
+├── .gitignore
+├── CONTRIBUTING.md
+├── LICENSE
+├── README.md
+└── requirements.txt
+```
+
+PacketDive creates `logs/` in the folder where you run it. The offline demo
+also creates `sample.pcap` in the project folder.
 
 ## Tests and contributions
 
