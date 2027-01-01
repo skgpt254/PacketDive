@@ -9,6 +9,9 @@ PacketDive reads network traffic from a capture file or a live interface.
 It logs DNS queries, HTTP requests and server names from TLS handshakes when
 they're visible. You can watch new events in a terminal dashboard.
 
+[Compare connections with a baseline](#compare-connections-with-a-baseline)
+to see when a host tries a new destination or port.
+
 ## Setup
 
 Install Python 3.11 or 3.12. In a terminal, run:
@@ -45,6 +48,37 @@ step. The second command prints `Total packets: 1` and adds a DNS event for
 
 To read another capture, replace `sample.pcap` with its path. PacketDive uses
 the timestamps in the file to measure time between packets.
+
+## Use a capture from another tool
+
+PacketDive reads PCAP and PCAPNG files with Scapy. Use a capture you have
+permission to inspect. Choose the steps for the tool you already use.
+
+| Tool | How to get a file for PacketDive |
+| --- | --- |
+| [Wireshark](https://www.wireshark.org/docs/wsug_html_chunked/ChIOSaveSection.html) | Choose **File → Save As** and save the capture as `traffic.pcapng`. |
+| [tcpdump](https://github.com/the-tcpdump-group/tcpdump/blob/master/tcpdump.1.in) | Use `-w traffic.pcap` when recording. Pass that file to PacketDive. |
+| [TShark](https://www.wireshark.org/docs/man-pages/tshark.html) | Use `-w traffic.pcapng` to save packets. |
+| [Pktmon](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/pktmon-etl2pcap) | Convert a Windows trace with `pktmon etl2pcap PktMon.etl --out traffic.pcapng`. |
+| Scapy | Save a packet list with `wrpcap("traffic.pcap", packets)`. |
+
+From the project folder, run the command below. Replace the filename with
+the path to your capture.
+
+```sh
+python py_ndr/main.py --read traffic.pcapng
+```
+
+### Other tools you might use
+
+These are optional tools for working with network traffic. PacketDive
+takes packet captures as input. For example, if you use Zeek or Suricata,
+give PacketDive the original capture that you used to create the logs.
+
+- **Inspect packets and investigate captures** — Termshark, NetworkMiner, Zui
+- **Monitor traffic and detect threats** — Zeek, Suricata, Snort, ntopng
+- **Search and review network data** — Arkime, Security Onion, Malcolm, Elastic, OpenSearch
+- **Build packet tools or observe traffic on a network** — PF_RING, DPDK, eBPF/XDP, Cilium/Hubble, PcapPlusPlus
 
 ## Live capture
 
@@ -114,39 +148,65 @@ Adjust the thresholds in `py_ndr/config.py`. For fewer traffic alerts, lower
 
 ## Compare connections with a baseline
 
-A host can reach a new service without sending much traffic. PacketDive can
-flag that change by comparing TCP connection attempts with a trusted capture.
+A baseline is a list of the destinations and ports each host tried to reach
+in a trusted capture. PacketDive uses that list to spot changes. It can
+flag a new connection attempt even if the host sends very little traffic.
 
-Try it from the project folder. The demo creates two small files with
-made-up addresses. Run it in a fresh folder if those files already exist.
+### Try the demo
 
-```sh
-python examples/baseline_demo.py
-python py_ndr/main.py --read usual.pcap --learn-baseline usual.baseline.json
-python py_ndr/main.py --read later.pcap --baseline usual.baseline.json
-```
+Run these commands from the project folder after [setup](#setup).
+The demo uses made-up addresses and requires no live capture.
 
-Expect `Connection changes: 1`. The log explains why:
+1. Create two sample captures. If you already have the sample files, skip
+   this step.
+
+   ```sh
+   python examples/baseline_demo.py
+   ```
+
+2. Learn the usual connections from the first capture.
+
+   ```sh
+   python py_ndr/main.py --read usual.pcap --learn-baseline usual.baseline.json
+   ```
+
+3. Compare the second capture with the saved baseline.
+
+   ```sh
+   python py_ndr/main.py --read later.pcap --baseline usual.baseline.json
+   ```
+
+The terminal prints `Connection changes: 1`. Open `logs/live_events.jsonl`
+and look for `BASELINE_ALERT`. The message tells you what changed.
 
 ```text
 192.0.2.30:8443 | new destination and new port for 192.0.2.10
 ```
 
-The first capture shows that host connecting to `192.0.2.20:443`. The second
-includes two attempts to reach the new service. PacketDive reports the
-change once and leaves the baseline alone. A new service is worth checking,
-especially if you don't recognize it.
+In the first capture, `192.0.2.10` tried to reach `192.0.2.20:443`. In the
+second, it also tried `192.0.2.30:8443` twice. PacketDive reports that
+change once. Check whether you expected the new service.
 
-For live capture, run `python main.py --baseline ../usual.baseline.json`
-from `py_ndr`. The dashboard shows these alerts in yellow.
+### Use your own captures
 
-- Train on a representative capture from the same network. Only IPv4 TCP
-  connection attempts from sources in the baseline are checked. An attempt
-  can fail or be retried. The check does not inspect payloads.
-- The baseline stores source IPs, destination IPs and ports. Keep it private.
-  Training refuses to overwrite an existing file. Use a new name to retrain.
-- A baseline holds up to 100,000 distinct connections. Each run remembers
-  the last 4,096 changed connections to cut down on repeated alerts.
+Replace `usual.pcap` with a trusted capture of normal traffic and
+`later.pcap` with a newer capture from the same network. Either file can
+be PCAP or PCAPNG. Pick a new name for the baseline when you train again.
+PacketDive leaves existing baselines intact.
+
+For live traffic, follow the [live capture steps](#live-capture). From
+`py_ndr/`, use this command to start the engine with the baseline saved
+in the project folder.
+
+```sh
+python main.py --baseline ../usual.baseline.json
+```
+
+The dashboard shows connection changes in yellow. PacketDive checks IPv4
+TCP connection attempts from hosts it saw during training. It skips new
+source addresses. The baseline stores IP addresses and ports, so keep it
+private. It holds up to 100,000 distinct connections. Each run remembers
+the last 4,096 changes to limit repeat alerts.
 
 ## Folder structure
 
