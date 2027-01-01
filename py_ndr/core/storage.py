@@ -1,5 +1,5 @@
-# core/storage.py
 from scapy.utils import PcapWriter
+
 
 class PacketWriter:
     def __init__(self, filename="capture.pcap"):

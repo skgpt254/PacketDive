@@ -1,11 +1,11 @@
-# config.py
-INTERFACE = None  # None lets Scapy auto-detect, or use "eth0", "wlan0"
-BPF_FILTER = "ip" # Kernel-level filtering to ignore ARP/STP noise
+# Leave this unset to use Scapy's default interface.
+INTERFACE = None
+BPF_FILTER = "ip"
 
-# Signature/Heuristic Detection Thresholds
-PORT_SCAN_THRESHOLD = 15  
-SCAN_WINDOW = 10          
+# Count distinct TCP destination ports per source IP.
+PORT_SCAN_THRESHOLD = 15
+SCAN_WINDOW = 10  # seconds
 
-# Machine Learning Configurations
-ML_CONTAMINATION = 0.05   # Expected % of traffic that is anomalous
-ML_BATCH_TIME = 30        # Seconds between AI training/prediction cycles
+# Expected share of unusual sources in each batch.
+ML_CONTAMINATION = 0.05
+ML_BATCH_TIME = 30  # seconds
