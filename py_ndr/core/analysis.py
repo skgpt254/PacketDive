@@ -1,4 +1,3 @@
-# core/analysis.py
 import time
 import json
 import os
@@ -12,6 +11,7 @@ from core.ml_analyzer import MLAnomalyDetector
 
 LOG_DIR = "logs"
 LOG_FILE = os.path.join(LOG_DIR, "live_events.jsonl")
+
 
 def log_event(event_type, src, dst, info, priority="INFO"):
     data = {"timestamp": time.time(), "type": event_type, "priority": priority,
@@ -62,8 +62,9 @@ class AnomalyAnalyzer:
         if IP not in pkt or TCP not in pkt:
             return
         src, dport, now = pkt[IP].src, pkt[TCP].dport, float(pkt.time)
-        
+
         dq = self.activity[src]
+        # Some captures contain packets out of time order.
         if dq and now < dq[-1][1]:
             dq.clear()
         dq.append((dport, now))
@@ -73,8 +74,9 @@ class AnomalyAnalyzer:
 
         unique_ports = {p for p, _ in dq}
         if len(unique_ports) >= self.port_threshold:
-            log_event("SCAN_ALERT", src, "Multiple", f"Port Scan: {len(unique_ports)} ports", priority="HIGH")
-            dq.clear() 
+            log_event("SCAN_ALERT", src, "Multiple", f"Possible scan: {len(unique_ports)} ports", priority="HIGH")
+            dq.clear()
+
 
 class PacketEngine:
     def __init__(self, scan_threshold=15, window=10, ml_contamination=0.05, ml_batch=30):
@@ -89,5 +91,5 @@ class PacketEngine:
             analyzer.process_packet(pkt)
 
     def finish(self):
-        """Evaluate the final partial batch when a capture ends."""
+        """Check the last batch of packets."""
         self.analyzers[-1].finish()

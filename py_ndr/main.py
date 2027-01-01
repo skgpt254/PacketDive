@@ -1,4 +1,3 @@
-# main.py
 import time
 import threading
 import queue
@@ -8,22 +7,26 @@ from scapy.error import Scapy_Exception
 
 import config
 from core.capture import PacketCapture
-from core.analysis import PacketEngine 
+from core.analysis import PacketEngine
 from core.storage import PacketWriter
 from core.pcap_parser import PcapParser
 
+
 def run_live():
-    packet_queue = queue.Queue(maxsize=5000) 
+    packet_queue = queue.Queue(maxsize=5000)
     stop_event = threading.Event()
-    
-    print(f"[*] Initializing capture on {config.INTERFACE or 'default interface'}...")
+
+    print(f"[*] Starting capture on {config.INTERFACE or 'default interface'}...")
     sniffer_thread = PacketCapture(config.INTERFACE, config.BPF_FILTER, packet_queue, stop_event)
-    analyzer = PacketEngine(config.PORT_SCAN_THRESHOLD, config.SCAN_WINDOW, config.ML_CONTAMINATION, config.ML_BATCH_TIME)
+    analyzer = PacketEngine(
+        config.PORT_SCAN_THRESHOLD, config.SCAN_WINDOW,
+        config.ML_CONTAMINATION, config.ML_BATCH_TIME,
+    )
     writer = PacketWriter(f"logs/capture_{int(time.time())}.pcap")
 
     sniffer_thread.start()
-    print("[*] Engine running. (Run 'python -m ui.dashboard' in another terminal). Press CTRL+C to stop.")
-    
+    print("[*] Run 'python -m ui.dashboard' in another terminal. Press Ctrl+C to stop.")
+
     try:
         while True:
             try:
@@ -32,22 +35,27 @@ def run_live():
                 writer.write(pkt)
                 packet_queue.task_done()
             except queue.Empty:
-                if not sniffer_thread.is_alive(): break
+                if not sniffer_thread.is_alive():
+                    break
                 continue
     except KeyboardInterrupt:
-        print("\n[*] Stopping engine. Please wait...")
+        print("\n[*] Stopping capture...")
     finally:
         stop_event.set()
         sniffer_thread.join(timeout=2)
         writer.close()
-        print("[*] Shutdown complete.")
+        print("[*] Capture stopped.")
+
 
 def run_offline(pcap_file):
-    analyzer = PacketEngine(config.PORT_SCAN_THRESHOLD, config.SCAN_WINDOW, config.ML_CONTAMINATION, config.ML_BATCH_TIME)
+    analyzer = PacketEngine(
+        config.PORT_SCAN_THRESHOLD, config.SCAN_WINDOW,
+        config.ML_CONTAMINATION, config.ML_BATCH_TIME,
+    )
     parser = PcapParser(pcap_file, analyzer)
     count = parser.run()
     analyzer.finish()
-    print(f"[*] PCAP Analysis complete. Total packets: {count}")
+    print(f"[*] Total packets: {count}")
 
 
 def main():

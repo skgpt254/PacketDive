@@ -1,8 +1,8 @@
-# core/ml_analyzer.py
 import pandas as pd
 from collections import defaultdict
 from sklearn.ensemble import IsolationForest
 from scapy.layers.inet import IP
+
 
 class MLAnomalyDetector:
     def __init__(self, contamination=0.05, batch_time=30, logger_func=None):
@@ -32,11 +32,11 @@ class MLAnomalyDetector:
 
     def _analyze_batch(self):
         if len(self.ip_stats) < 5:
-            return 
+            return
 
         df = pd.DataFrame.from_dict(self.ip_stats, orient='index')
-        
-        # Train model and predict (-1 signifies an anomaly)
+
+        # Isolation Forest marks outliers with -1.
         self.model.fit(df.values)
         df['anomaly_score'] = self.model.predict(df.values)
 
@@ -44,7 +44,7 @@ class MLAnomalyDetector:
 
         for ip, row in anomalies.iterrows():
             if self.logger_func:
-                info = f"AI flagged anomalous flow | Pkts: {int(row['pkt_count'])}, Bytes: {int(row['total_bytes'])}"
+                info = f"Unusual traffic | Packets: {int(row['pkt_count'])}, Bytes: {int(row['total_bytes'])}"
                 self.logger_func("AI_ALERT", ip, "Network", info, priority="HIGH")
 
         self.ip_stats.clear()

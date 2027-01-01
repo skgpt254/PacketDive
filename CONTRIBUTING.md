@@ -1,29 +1,23 @@
 # Contributing to PacketDive
 
-Start with the [offline walkthrough](README.md#offline-demo). Use a virtual
-environment and run the test suite from the repository root.
+Try the [offline demo](README.md#offline-demo) first. If it works, you have
+everything you need to run the tests.
 
-```sh
-python -m pip install -r requirements.txt
-python -m unittest discover -s tests -v
-```
+## Report a bug
 
-## Report a problem
+[Open an issue](https://github.com/skgpt254/PacketDive/issues) with your
+operating system, Python version and the command you ran. Tell us what you
+expected and what happened. If you can, include a small example using
+synthetic packets. Leave real captures, private addresses and credentials out
+of the report.
 
-Open a [GitHub issue](https://github.com/skgpt254/PacketDive/issues) with your
-OS, Python version, command, expected output and actual output. Use synthetic
-packets to reproduce a problem. Keep real captures, credentials and private
-network details out of issues, commits and screenshots.
+## Send a fix
 
-## Submit a change
-
-1. Discuss larger changes in an issue. Fork the repository and create a branch.
-2. Add a focused test under `tests/` for the behavior you are changing. Use
-   temporary directories and synthetic packets. Tests should work offline
-   without elevated privileges.
-3. Run the suite again. Update the README when commands or behavior change.
-4. Open a pull request against `main`. Link the issue, describe the change
-   and include the test results. Check that the diff contains no generated
-   logs, captures or bytecode.
-
-The project uses the [MIT license](LICENSE).
+1. Fork the repository and create a branch. For a large change, open an issue
+   first so we can discuss it.
+2. Add a test in `tests/` that shows the problem. Use temporary files and
+   synthetic packets so anyone can run it offline.
+3. Make the fix and run `python -m unittest discover -s tests -v` from the
+   project folder. Update the README if the commands or output changed.
+4. Check your diff for logs and captures. Open a pull request against `main`
+   with a short description, the test results and a link to the issue.
