@@ -11,12 +11,12 @@ from scapy.layers.tls.all import TLS, TLSClientHello
 from scapy.layers.tls.extensions import ServerName, TLS_Ext_ServerName
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "py_ndr"))
+sys.path.insert(0, str(ROOT))
 
-from core.analysis import AnomalyAnalyzer, L7Analyzer
-from core.ml_analyzer import MLAnomalyDetector
-from core.pcap_parser import PcapParser
-from ui.dashboard import generate_traffic_table
+from py_ndr.core.analysis import AnomalyAnalyzer, L7Analyzer
+from py_ndr.core.ml_analyzer import MLAnomalyDetector
+from py_ndr.core.pcap_parser import PcapParser
+from py_ndr.ui.dashboard import generate_traffic_table
 
 
 class OfflineTests(unittest.TestCase):
@@ -52,7 +52,7 @@ class OfflineTests(unittest.TestCase):
 
     def test_parser_preserves_order(self):
         path = self.work / "input.pcap"
-        wrpcap(str(path), [Ether() / IP() / TCP(dport=p) for p in (80, 443)])
+        wrpcap(str(path), [Ether(src="02:00:00:00:00:01", dst="02:00:00:00:00:02") / IP(src="192.0.2.1", dst="192.0.2.2") / TCP(dport=p) for p in (80, 443)])
         engine = Mock()
         self.assertEqual(PcapParser(str(path), engine).run(), 2)
         ports = [call.args[0][TCP].dport for call in engine.handle_packet.call_args_list]
@@ -60,7 +60,7 @@ class OfflineTests(unittest.TestCase):
 
 
 class AnalyzerTests(unittest.TestCase):
-    @patch("core.analysis.log_event")
+    @patch("py_ndr.core.analysis.log_event")
     def test_scan_uses_capture_time_and_distinct_ports(self, log):
         analyzer = AnomalyAnalyzer(window=10, port_threshold=2)
         for timestamp, port in [(1, 80), (2, 80), (20, 443)]:
@@ -73,7 +73,7 @@ class AnalyzerTests(unittest.TestCase):
         analyzer.process_packet(packet)
         self.assertEqual(log.call_args.args[0], "SCAN_ALERT")
 
-    @patch("core.analysis.log_event")
+    @patch("py_ndr.core.analysis.log_event")
     def test_tls_server_name(self, log):
         extension = TLS_Ext_ServerName(servernames=[ServerName(servername=b"example.org")])
         packet = IP() / TCP() / TLS(msg=[TLSClientHello(ext=[extension])])

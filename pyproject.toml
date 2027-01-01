@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "packetdive"
+version = "0.1.0"
+description = "Read packet captures, spot connection changes, and save offline case reports."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dynamic = ["dependencies"]
+
+[project.urls]
+Repository = "https://github.com/skgpt254/PacketDive"
+Issues = "https://github.com/skgpt254/PacketDive/issues"
+
+[project.scripts]
+packetdive = "py_ndr.cli:main"
+packetdive-dashboard = "py_ndr.ui.dashboard:main"
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools.packages.find]
+include = ["py_ndr", "py_ndr.*"]
+namespaces = false

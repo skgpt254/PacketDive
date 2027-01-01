@@ -7,7 +7,7 @@ from pathlib import Path
 
 from scapy.layers.inet import IP, TCP
 
-from core.pcap_parser import PcapParser
+from .pcap_parser import PcapParser
 
 
 MAX_ENDPOINTS = 100_000

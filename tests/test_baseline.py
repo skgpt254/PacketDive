@@ -9,10 +9,10 @@ from unittest.mock import Mock, patch
 from scapy.all import IP, TCP, UDP
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "py_ndr"))
+sys.path.insert(0, str(ROOT))
 
-from core.baseline import Baseline, ConnectionMonitor
-from main import make_engine
+from py_ndr.core.baseline import Baseline, ConnectionMonitor
+from py_ndr.cli import make_engine
 
 
 def packet(destination="192.0.2.20", port=443, source="192.0.2.10", flags="S"):
@@ -48,7 +48,7 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(len(self.baseline.endpoints), 2)
 
     def test_recent_cache_is_bounded(self):
-        with patch("core.baseline.MAX_RECENT", 1):
+        with patch("py_ndr.core.baseline.MAX_RECENT", 1):
             self.monitor.process_packet(packet(port=22))
             self.monitor.process_packet(packet(port=23))
             self.assertEqual(len(self.monitor.recent), 1)
