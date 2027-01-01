@@ -7,7 +7,7 @@ from scapy.layers.dns import DNS, DNSQR
 from scapy.layers.http import HTTPRequest
 from scapy.layers.tls.all import TLS, TLSClientHello
 from scapy.layers.tls.extensions import TLS_Ext_ServerName
-from core.ml_analyzer import MLAnomalyDetector
+from .ml_analyzer import MLAnomalyDetector
 
 LOG_DIR = "logs"
 LOG_FILE = os.path.join(LOG_DIR, "live_events.jsonl")

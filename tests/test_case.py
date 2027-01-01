@@ -9,9 +9,9 @@ from unittest.mock import patch
 from scapy.all import DNS, DNSQR, Ether, IP, UDP, wrpcap
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "py_ndr"))
-import main
-from ui.dashboard import tail_file
+sys.path.insert(0, str(ROOT))
+from py_ndr import cli as main
+from py_ndr.ui.dashboard import tail_file
 
 
 class CaseTests(unittest.TestCase):
@@ -45,7 +45,7 @@ class CaseTests(unittest.TestCase):
     def test_dashboard_reads_first_event_in_new_log(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "live.jsonl"
-            with patch("ui.dashboard.time.sleep"):
+            with patch("py_ndr.ui.dashboard.time.sleep"):
                 feed = tail_file(path)
                 try:
                     self.assertEqual(next(feed), ([], []))
@@ -62,7 +62,7 @@ class CaseTests(unittest.TestCase):
             self.assertFalse((Path(tmp) / "review/summary.json").exists())
 
     def test_capture_error_reaches_caller_and_closes_writer(self):
-        with patch("core.capture.sniff", side_effect=OSError("interface unavailable")), \
+        with patch("py_ndr.core.capture.sniff", side_effect=OSError("interface unavailable")), \
              patch.object(main, "PacketWriter") as writer:
             with self.assertRaisesRegex(OSError, "interface unavailable"):
                 main.run_live()

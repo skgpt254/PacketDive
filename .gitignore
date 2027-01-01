@@ -10,3 +10,6 @@ logs/
 .coverage
 .pytest_cache/
 *.baseline.json
+build/
+dist/
+*.egg-info/

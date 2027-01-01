@@ -14,7 +14,25 @@ to see when a host tries a new destination or port.
 
 ## Setup
 
-Install Python 3.11 or 3.12. In a terminal, run:
+### Install the command
+
+In a Python 3.11 or 3.12 virtual environment with Git installed, run:
+
+```sh
+python -m pip install "git+https://github.com/skgpt254/PacketDive.git"
+packetdive --help
+```
+
+You can now run `packetdive --read traffic.pcap --case-dir case-001` from
+the folder containing your capture. Use a new case folder for each run.
+For live capture, run `packetdive --interface NAME` and open
+`packetdive-dashboard` in a second terminal in the same folder.
+Replace `NAME` with your capture interface. Both commands write or read
+logs relative to the working directory.
+
+### Run the examples or develop locally
+
+Clone the repository to get the sample generators and tests:
 
 ```sh
 git clone https://github.com/skgpt254/PacketDive.git
@@ -30,7 +48,7 @@ Activate the environment in each terminal you use.
 Install the dependencies from the project folder.
 
 ```sh
-python -m pip install -r requirements.txt
+python -m pip install -e .
 ```
 
 ## Offline demo
@@ -236,7 +254,8 @@ PacketDive/
 │   ├── baseline_demo.py  # Creates two captures for comparison
 │   └── make_sample.py     # Creates the sample capture
 ├── py_ndr/
-│   ├── main.py            # Starts live capture or reads a file
+│   ├── cli.py             # Implements the packetdive command
+│   ├── main.py            # Starts PacketDive from a checkout
 │   ├── config.py          # Interface, filters and alert settings
 │   ├── core/
 │   │   ├── __init__.py
@@ -258,6 +277,7 @@ PacketDive/
 ├── CONTRIBUTING.md
 ├── LICENSE
 ├── README.md
+├── pyproject.toml         # Package metadata and commands
 └── requirements.txt
 ```
 
