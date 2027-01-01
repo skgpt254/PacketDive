@@ -208,6 +208,24 @@ source addresses. The baseline stores IP addresses and ports, so keep it
 private. It holds up to 100,000 distinct connections. Each run remembers
 the last 4,096 changes to limit repeat alerts.
 
+## Save a case for review
+
+Use `--case-dir` to keep one capture's results together. From the project
+folder, try this after the [baseline demo](#compare-connections-with-a-baseline).
+
+```sh
+python py_ndr/main.py --read later.pcap --baseline usual.baseline.json --case-dir case-001
+```
+
+Open `case-001/summary.json` for the packet count, capture time range and event
+counts by type and priority. Use `case-001/events.jsonl` to see the individual
+events. Offline timestamps are Unix seconds from the capture. A final batch
+alert uses the time of the last packet processed. The baseline is optional.
+
+Choose a fresh folder for each run. PacketDive refuses to reuse one. If a
+read fails, the folder may contain a partial timeline. A successful run
+prints the case path after writing the summary. Keep case files private.
+
 ## Folder structure
 
 ```text
@@ -224,6 +242,7 @@ PacketDive/
 │   │   ├── __init__.py
 │   │   ├── baseline.py    # Compares TCP connections
 │   │   ├── capture.py     # Reads live packets
+│   │   ├── replay.py      # Writes the offline event timeline and summary
 │   │   ├── pcap_parser.py # Reads saved packets
 │   │   ├── analysis.py    # Reads protocol details and checks for scans
 │   │   ├── ml_analyzer.py # Spots unusual traffic
@@ -232,6 +251,7 @@ PacketDive/
 │       ├── __init__.py
 │       └── dashboard.py   # Shows events and alerts
 ├── tests/
+│   ├── test_case.py
 │   ├── test_baseline.py
 │   └── test_packetdive.py
 ├── .gitignore

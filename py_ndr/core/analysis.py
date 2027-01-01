@@ -22,7 +22,8 @@ def log_event(event_type, src, dst, info, priority="INFO"):
 
 
 class L7Analyzer:
-    def __init__(self):
+    def __init__(self, logger=None):
+        self.log = logger or log_event
         self.seen_domains = set()
 
     def process_packet(self, pkt):
@@ -36,24 +37,25 @@ class L7Analyzer:
                 query = name.decode(errors="replace").rstrip(".")
                 if query and query not in self.seen_domains:
                     self.seen_domains.add(query)
-                    log_event("DNS", src, dst, query)
+                    self.log("DNS", src, dst, query)
 
         if HTTPRequest in pkt:
             request = pkt[HTTPRequest]
             if request.Host and request.Method:
                 host = request.Host.decode(errors="replace")
                 method = request.Method.decode(errors="replace")
-                log_event("HTTP", src, dst, f"{method} {host}")
+                self.log("HTTP", src, dst, f"{method} {host}")
 
         if TCP in pkt and TLS in pkt and TLSClientHello in pkt and TLS_Ext_ServerName in pkt:
             for entry in pkt[TLS_Ext_ServerName].servernames:
                 if entry.nametype == 0 and entry.servername:
                     name = entry.servername.decode(errors="replace")
-                    log_event("HTTPS", src, dst, f"SNI: {name}")
+                    self.log("HTTPS", src, dst, f"SNI: {name}")
 
 
 class AnomalyAnalyzer:
-    def __init__(self, window=10, port_threshold=15):
+    def __init__(self, window=10, port_threshold=15, logger=None):
+        self.log = logger or log_event
         self.window = window
         self.port_threshold = port_threshold
         self.activity = defaultdict(deque)
@@ -74,18 +76,19 @@ class AnomalyAnalyzer:
 
         unique_ports = {p for p, _ in dq}
         if len(unique_ports) >= self.port_threshold:
-            log_event("SCAN_ALERT", src, "Multiple", f"Possible scan: {len(unique_ports)} ports", priority="HIGH")
+            self.log("SCAN_ALERT", src, "Multiple", f"Possible scan: {len(unique_ports)} ports", priority="HIGH")
             dq.clear()
 
 
 class PacketEngine:
-    def __init__(self, scan_threshold=15, window=10, ml_contamination=0.05, ml_batch=30):
+    def __init__(self, scan_threshold=15, window=10, ml_contamination=0.05, ml_batch=30, logger=None):
+        logger = logger or log_event
         self.ml_detector = MLAnomalyDetector(
-            contamination=ml_contamination, batch_time=ml_batch, logger_func=log_event,
+            contamination=ml_contamination, batch_time=ml_batch, logger_func=logger,
         )
         self.analyzers = [
-            L7Analyzer(),
-            AnomalyAnalyzer(port_threshold=scan_threshold, window=window),
+            L7Analyzer(logger),
+            AnomalyAnalyzer(port_threshold=scan_threshold, window=window, logger=logger),
             self.ml_detector,
         ]
 

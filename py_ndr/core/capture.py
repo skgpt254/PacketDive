@@ -10,6 +10,7 @@ class PacketCapture(Thread):
         self.packet_queue = packet_queue
         self.stop_event = stop_event
         self.daemon = True
+        self.error = None
 
     def run(self):
         print(f"[*] Listening on {self.interface or 'Default'} (BPF: '{self.bpf_filter}')")
@@ -22,4 +23,4 @@ class PacketCapture(Thread):
                 stop_filter=lambda x: self.stop_event.is_set()
             )
         except Exception as exc:
-            print(f"[!] Capture failed: {exc}")
+            self.error = exc
