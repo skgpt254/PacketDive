@@ -24,7 +24,7 @@ class CaseTests(unittest.TestCase):
             folder = Path(tmp)
             packets = []
             for timestamp, name in [(102, "one.example"), (100, "two.example")]:
-                pkt = Ether() / IP(src="192.0.2.1", dst="192.0.2.2") / UDP(dport=53) / DNS(qd=DNSQR(qname=name))
+                pkt = Ether(src="02:00:00:00:00:01", dst="02:00:00:00:00:02") / IP(src="192.0.2.1", dst="192.0.2.2") / UDP(dport=53) / DNS(qd=DNSQR(qname=name))
                 pkt.time = timestamp
                 packets.append(pkt)
             wrpcap(str(folder / "sample.pcap"), packets)

@@ -52,7 +52,7 @@ class OfflineTests(unittest.TestCase):
 
     def test_parser_preserves_order(self):
         path = self.work / "input.pcap"
-        wrpcap(str(path), [Ether() / IP() / TCP(dport=p) for p in (80, 443)])
+        wrpcap(str(path), [Ether(src="02:00:00:00:00:01", dst="02:00:00:00:00:02") / IP(src="192.0.2.1", dst="192.0.2.2") / TCP(dport=p) for p in (80, 443)])
         engine = Mock()
         self.assertEqual(PcapParser(str(path), engine).run(), 2)
         ports = [call.args[0][TCP].dport for call in engine.handle_packet.call_args_list]

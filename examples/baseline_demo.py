@@ -6,7 +6,7 @@ from scapy.all import Ether, IP, TCP, wrpcap
 
 
 def attempt(destination, port):
-    return Ether() / IP(src="192.0.2.10", dst=destination) / TCP(dport=port, flags="S")
+    return Ether(src="02:00:00:00:00:01", dst="02:00:00:00:00:02") / IP(src="192.0.2.10", dst=destination) / TCP(dport=port, flags="S")
 
 
 def main():
