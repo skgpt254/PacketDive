@@ -11,7 +11,6 @@ from scapy.all import DNS, DNSQR, Ether, IP, UDP, wrpcap
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from py_ndr import cli as main
-from py_ndr.ui.dashboard import tail_file
 
 
 class CaseTests(unittest.TestCase):
@@ -41,19 +40,6 @@ class CaseTests(unittest.TestCase):
             self.assertFalse((folder / "logs").exists())
             self.assertNotEqual(self.cli(tmp, *args).returncode, 0)
             self.assertEqual(events, (folder / "review/events.jsonl").read_text())
-
-    def test_dashboard_reads_first_event_in_new_log(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "live.jsonl"
-            with patch("py_ndr.ui.dashboard.time.sleep"):
-                feed = tail_file(path)
-                try:
-                    self.assertEqual(next(feed), ([], []))
-                    path.write_text('[]\n{"type":"DNS","priority":"INFO"}\n')
-                    events, _ = next(feed)
-                    self.assertEqual(events[0]["type"], "DNS")
-                finally:
-                    feed.close()
 
     def test_incomplete_case_has_no_summary(self):
         with tempfile.TemporaryDirectory() as tmp:

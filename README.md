@@ -131,8 +131,32 @@ cd py_ndr
 python -m ui.dashboard
 ```
 
-Both commands use the `logs` folder in the current directory. The dashboard
-shows events written after it starts. Press Ctrl+C in each terminal to stop.
+Both commands use the `logs` folder in the current directory. Press Ctrl+C
+to stop capture. Press Q in the event table to close the dashboard.
+
+### Browse and inspect events
+
+Open `packetdive-dashboard` for the live log or run
+`packetdive-dashboard --log case-001/events.jsonl` for a saved investigation.
+The dashboard indexes the JSONL file in batches, starting with the oldest
+event. Keep the file to revisit it after restarting. The temporary local
+search index is removed when the dashboard closes.
+
+| Control | What it does |
+| --- | --- |
+| Arrows, Page Up/Down or mouse wheel | Scroll within the current 100-row page |
+| `p` / `n` | Go to the previous or next page of matches |
+| `g` | Jump to the newest matching event |
+| `/` | Search the UTC time, event type, priority, addresses or evidence. Press Enter to return to the table. |
+| Priority menu | Combine High, Review or Info with the search text |
+| Enter on a row | Open the full recorded evidence, source, destination, priority and time |
+| Esc in details | Return to the same selection |
+
+New arrivals do not pull you away from the page you are reading. Clear the
+search and select **All priorities** to restore the full list. Rows over
+64 KiB and malformed records are counted as skipped. A partial final line
+is read when the writer finishes it. Keep logs private: evidence can include
+internal addresses and hostnames.
 
 If the dashboard stays empty, check that both terminals are in `py_ndr`.
 If the wrong interface is active, set `INTERFACE` in `py_ndr/config.py` to
@@ -163,7 +187,7 @@ flowchart TD
     K --> L[Terminal dashboard]
 ```
 
-The dashboard reads new entries from the event log. Start it in the same
+The dashboard reads past and new entries from the event log. Start it in the same
 folder as the main program so both use the same log file.
 
 ## What triggers an alert?
@@ -236,7 +260,7 @@ in the project folder.
 python main.py --baseline ../usual.baseline.json
 ```
 
-The dashboard shows connection changes in yellow. PacketDive checks IPv4
+Select Review in the dashboard to see connection changes. PacketDive checks IPv4
 TCP connection attempts from hosts it saw during training. It skips new
 source addresses. The baseline stores IP addresses and ports, so keep it
 private. It holds up to 100,000 distinct connections. Each run remembers
