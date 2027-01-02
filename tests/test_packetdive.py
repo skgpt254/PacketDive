@@ -16,7 +16,6 @@ sys.path.insert(0, str(ROOT))
 from py_ndr.core.analysis import AnomalyAnalyzer, L7Analyzer
 from py_ndr.core.ml_analyzer import MLAnomalyDetector
 from py_ndr.core.pcap_parser import PcapParser
-from py_ndr.ui.dashboard import generate_traffic_table
 
 
 class OfflineTests(unittest.TestCase):
@@ -109,7 +108,3 @@ class AnalyzerTests(unittest.TestCase):
         detector.finish()
         self.assertFalse(detector.ip_stats)
         self.assertEqual(detector.model.n_features_in_, 2)
-
-    def test_dashboard_treats_packet_metadata_as_text(self):
-        table = generate_traffic_table([{"info": "[red]example.org[/red]"}]).renderable
-        self.assertEqual(table.columns[-1]._cells[0].plain, "[red]example.org[/red]")

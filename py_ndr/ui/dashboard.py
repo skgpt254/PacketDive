@@ -1,111 +1,144 @@
-import time
-import json
-import os
-import sys
-from rich.layout import Layout
-from rich.live import Live
-from rich.table import Table
-from rich.panel import Panel
+import argparse
+from pathlib import Path
+
 from rich.text import Text
+from textual.app import App, ComposeResult
+from textual.containers import Horizontal, VerticalScroll
+from textual.screen import ModalScreen
+from textual.widgets import DataTable, Footer, Input, Select, Static
+
+from .history import History
 
 LOG_FILE = "logs/live_events.jsonl"
 
 
-def make_layout():
-    layout = Layout()
-    layout.split(Layout(name="header", size=3), Layout(name="main", ratio=1))
-    layout["main"].split_row(Layout(name="traffic", ratio=2), Layout(name="alerts", ratio=1))
-    return layout
+class Details(ModalScreen):
+    BINDINGS = [("escape", "dismiss", "Back"), ("enter", "dismiss", "Back")]
+    CSS = "Details { align: center middle; } Details VerticalScroll { width: 85%; height: 80%; border: round cyan; background: $surface; padding: 1 2; }"
+
+    def __init__(self, key, event):
+        super().__init__()
+        self.key = key
+        self.event = event
+
+    def compose(self) -> ComposeResult:
+        with VerticalScroll():
+            yield Static(f"Event {self.key}   ·   Esc to return")
+            for label, field in (("Time (UTC)", "time"), ("Type", "type"), ("Priority", "priority"),
+                                 ("Source", "src"), ("Destination", "dst"), ("Evidence", "info")):
+                yield Static(Text(f"{label}\n{self.event[field] or '—'}\n"))
 
 
-def generate_traffic_table(events):
-    table = Table(header_style="bold magenta", expand=True)
-    table.add_column("Time", style="dim", width=10)
-    table.add_column("Proto", width=12)
-    table.add_column("Source", width=16)
-    table.add_column("Info")
+class Dashboard(App):
+    TITLE = "PacketDive"
+    CSS = "Horizontal { height: 3; } Input { width: 2fr; } Select { width: 1fr; } DataTable { height: 1fr; } #status { height: auto; }"
+    BINDINGS = [("slash", "search", "Search"), ("p", "previous", "Previous page"),
+                ("n", "next", "Next page"), ("g", "latest", "Latest"),
+                ("q", "quit", "Quit")]
+    page_size = 100
 
-    for e in events[-20:]:
-        proto = e.get('type', 'UNK')
-        color = "white"
-        if proto == "DNS":
-            color = "blue"
-        elif proto == "HTTPS":
-            color = "green"
-        elif proto == "HTTP":
-            color = "yellow"
-        elif e.get("priority") == "REVIEW":
-            color = "yellow"
-        elif "ALERT" in proto:
-            color = "bold red"
+    def __init__(self, path):
+        super().__init__()
+        self.history = History(path)
+        self.page_index = 0
+        self.rows = []
+        self.count = 0
 
-        ts = time.strftime('%H:%M:%S', time.localtime(e.get('timestamp', 0)))
-        table.add_row(ts, proto, e.get('src', 'N/A'), Text(str(e.get('info', ''))), style=color)
+    def compose(self) -> ComposeResult:
+        with Horizontal():
+            yield Input(placeholder="Search time, host, type or evidence", id="search")
+            yield Select([("All priorities", ""), ("Info", "INFO"), ("Review", "REVIEW"),
+                          ("High", "HIGH")], value="", allow_blank=False, id="priority")
+        yield DataTable(cursor_type="row", zebra_stripes=True)
+        yield Static(id="status")
+        yield Footer()
 
-    return Panel(table, title="[bold green]Recent events[/]", border_style="green")
+    def on_mount(self):
+        table = self.query_one(DataTable)
+        table.add_columns("Time (UTC)", "Type", "Priority", "Source", "Destination", "Evidence")
+        table.focus()
+        self.reload()
+        self.set_interval(0.25, self.poll_history)
 
+    def on_unmount(self):
+        self.history.db.close()
 
-def generate_alert_panel(alerts):
-    content = Text()
-    for a in alerts[-10:]:
-        ts = time.strftime('%H:%M:%S', time.localtime(a.get('timestamp', 0)))
-        title_color = "bold magenta" if "AI" in a.get("type") else "bold red"
-        if a.get("priority") == "REVIEW":
-            title_color = "yellow"
-        content.append(f"{ts} ")
-        content.append(a["type"], style=title_color)
-        content.append(f" {a.get('src')}\n{a.get('info')}\n---\n")
-    return Panel(content, title="[bold red]Alerts[/]", border_style="red")
+    def poll_history(self):
+        if self.screen is not self.screen_stack[0]:
+            return
+        try:
+            changed = self.history.poll()
+        except OSError as exc:
+            self.query_one("#status", Static).update(Text(str(exc)))
+            return
+        if changed:
+            self.reload()
 
+    def reload(self):
+        table = self.query_one(DataTable)
+        if not table.columns:
+            return
+        query = self.query_one(Input).value
+        priority = self.query_one(Select).value
+        self.count, self.page_index, rows = self.history.page(query, priority, self.page_index, self.page_size)
+        if rows != self.rows:
+            position = table.cursor_row
+            appended = rows[:len(self.rows)] == self.rows
+            start = len(self.rows) if appended else 0
+            if not appended:
+                table.clear()
+            self.rows = rows
+            for key, event in rows[start:]:
+                cells = [Text(event[k][:90]) for k in ("time", "type", "priority", "src", "dst", "info")]
+                table.add_row(*cells, key=str(key))
+            if rows and not appended:
+                table.move_cursor(row=min(position, len(rows)-1), animate=False)
+        pages = max(1, (self.count + self.page_size - 1) // self.page_size)
+        self.query_one("#status", Static).update(Text(
+            f"{self.history.path.name}   {self.count} matches   Page {self.page_index + 1}/{pages}"
+            f"   {self.history.skipped} skipped   Enter: details"))
 
-def tail_file(filename):
-    waiting_for_new_file = not os.path.exists(filename)
-    while not os.path.exists(filename):
-        yield [], []
-        time.sleep(0.1)
-    with open(filename, "r", encoding="utf-8") as file:
-        if not waiting_for_new_file:
-            file.seek(0, os.SEEK_END)
-        events, alerts = [], []
-        while True:
-            position = file.tell()
-            line = file.readline()
-            if not line:
-                yield events, alerts
-                time.sleep(0.1)
-                continue
-            if not line.endswith("\n"):
-                file.seek(position)
-                time.sleep(0.1)
-                continue
-            try:
-                data = json.loads(line)
-                if not isinstance(data, dict):
-                    continue
-                events.append(data)
-                if data.get("priority") in {"HIGH", "REVIEW"}:
-                    alerts.append(data)
-                if len(events) > 50:
-                    events.pop(0)
-                if len(alerts) > 20:
-                    alerts.pop(0)
-                yield events, alerts
-            except json.JSONDecodeError:
-                continue
+    def on_input_changed(self):
+        self.page_index = 0
+        self.query_one(DataTable).move_cursor(row=0, animate=False)
+        self.reload()
+
+    def on_select_changed(self):
+        self.page_index = 0
+        self.query_one(DataTable).move_cursor(row=0, animate=False)
+        self.reload()
+
+    def on_input_submitted(self):
+        self.query_one(DataTable).focus()
+
+    def action_search(self):
+        self.query_one(Input).focus()
+
+    def action_previous(self):
+        self.page_index -= 1
+        self.reload()
+
+    def action_next(self):
+        self.page_index += 1
+        self.reload()
+
+    def action_latest(self):
+        self.page_index = self.count // self.page_size
+        self.reload()
+        if self.rows:
+            self.query_one(DataTable).move_cursor(row=len(self.rows)-1)
+
+    def on_data_table_row_selected(self, message):
+        if self.rows:
+            key, event = self.rows[message.cursor_row]
+            self.push_screen(Details(key, event))
 
 
 def main():
-    os.makedirs("logs", exist_ok=True)
-    layout = make_layout()
-    layout["header"].update(Panel(Text("PacketDive", justify="center", style="bold white"), style="on blue"))
+    parser = argparse.ArgumentParser(description="Browse PacketDive event history")
+    parser.add_argument("--log", type=Path, default=Path(LOG_FILE), help="JSONL timeline to open")
+    Dashboard(parser.parse_args().log).run()
 
-    with Live(layout, refresh_per_second=4, screen=True):
-        for events, alerts in tail_file(LOG_FILE):
-            layout["traffic"].update(generate_traffic_table(events))
-            layout["alerts"].update(generate_alert_panel(alerts))
 
 if __name__ == "__main__":
-    try:
-        main()
-    except KeyboardInterrupt:
-        sys.exit(0)
+    main()
