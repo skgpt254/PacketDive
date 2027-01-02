@@ -22,11 +22,13 @@ class History:
     def __init__(self, path):
         self.path = Path(path)
         self.db = sqlite3.connect("")  # Private temporary database, removed on close.
-        self.db.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, kind, priority, data, searchable)")
+        self.db.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, kind, priority, src, dst, data, searchable)")
         self.offset = 0
         self.identity = None
         self.skipped = 0
         self.discarding = False
+        self.initial_end = 0
+        self.reading_initial = False
 
     def poll(self):
         try:
@@ -42,6 +44,8 @@ class History:
                 self.offset = self.skipped = 0
                 self.identity = identity
                 self.discarding = False
+                self.initial_end = stat.st_size
+            self.reading_initial = self.offset < self.initial_end
             stream.seek(self.offset)
             for _ in range(500):
                 raw = stream.readline(65537)
@@ -61,8 +65,8 @@ class History:
                         # Show only fields defined by PacketDive's event format.
                         event = {k: safe(data.get(k, "")) for k in ("type", "priority", "src", "dst", "info")}
                         event["time"] = clock(data.get("timestamp"))
-                        self.db.execute("INSERT INTO events(kind,priority,data,searchable) VALUES(?,?,?,?)",
-                                        (event["type"], event["priority"], json.dumps(event),
+                        self.db.execute("INSERT INTO events(kind,priority,src,dst,data,searchable) VALUES(?,?,?,?,?,?)",
+                                        (event["type"], event["priority"], event["src"], event["dst"], json.dumps(event),
                                          " ".join(event.values()).casefold()))
                     except (ValueError, RecursionError):
                         self.skipped += 1
@@ -70,12 +74,15 @@ class History:
                 changed = True
             return changed
 
-    def page(self, query, priority, page, size):
+    def page(self, query, priority, page, size, host=""):
         sql = " FROM events WHERE instr(searchable, ?) > 0"
         args = [query.strip().casefold()]
         if priority:
             sql += " AND priority = ?"
             args.append(priority)
+        if host:
+            sql += " AND (src = ? OR dst = ?)"
+            args.extend([host, host])
         count = self.db.execute("SELECT COUNT(*)" + sql, args).fetchone()[0]
         page = min(max(0, page), max(0, (count - 1) // size))
         rows = self.db.execute("SELECT id, data" + sql + " ORDER BY id LIMIT ? OFFSET ?",
