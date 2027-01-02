@@ -149,11 +149,22 @@ search index is removed when the dashboard closes.
 | `g` | Jump to the newest matching event |
 | `/` | Search the UTC time, event type, priority, addresses or evidence. Press Enter to return to the table. |
 | Priority menu | Combine High, Review or Info with the search text |
+| Space in the table | Pause or resume dashboard updates. Capture keeps running. |
+| `r` | Read the next batch now, including while paused |
+| `f` | Follow the newest match across pages. Press again to browse manually. |
+| Host field | Match an exact source or destination alongside search and priority |
+| `s` / `d` in details | Browse events involving this source or destination, clearing the previous search and priority |
 | Enter on a row | Open the full recorded evidence, source, destination, priority and time |
 | Esc in details | Return to the same selection |
 
-New arrivals do not pull you away from the page you are reading. Clear the
-search and select **All priorities** to restore the full list. Rows over
+The status line counts new matches since you last jumped to the latest event
+or changed your filters. Use `--refresh-interval 1` to check the file every
+second (default 0.25 seconds). While paused, automatic reads stop until you
+resume. Follow mode is optional. Paging back or inspecting an event leaves
+follow mode.
+
+In browsing mode, new arrivals do not pull you away from the page you are reading. Clear the
+search and host fields and select **All priorities** to restore the full list. Rows over
 64 KiB and malformed records are counted as skipped. A partial final line
 is read when the writer finishes it. Keep logs private: evidence can include
 internal addresses and hostnames.
